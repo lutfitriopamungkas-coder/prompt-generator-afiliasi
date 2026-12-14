@@ -1,0 +1,103 @@
+import streamlit as st
+from google.generativeai import GenerativeModel
+import google.generativeai as genai
+from PIL import Image
+import os
+
+# Konfigurasi API Gemini Anda
+os.environ["GOOGLE_API_KEY"] = "KUNCI_API_ANDA"
+genai.configure(api_key=os.environ["GOOGLE_API_KEY"])
+
+st.set_page_config(page_title="Prompt Generator Afiliasi Pro", layout="wide")
+st.title("✨ AI Prompt Generator Afiliasi Pro")
+st.write("Generator prompt gambar dan video adaptif berbasis analisis wajah dan kategori produk.")
+
+# Layout 2 kolom: Input di kiri, Hasil di kanan
+col_input, col_result = st.columns([1.2, 1.8])
+
+with col_input:
+    st.header("1. Input Data")
+    
+    # Unggah foto wajah
+    uploaded_file = st.file_uploader("Unggah Foto Wajah Karakter", type=["jpg", "jpeg", "png"], help="Gunakan foto wajah yang jelas untuk referensi karakter.")
+    if uploaded_file:
+        image = Image.open(uploaded_file)
+        st.image(image, caption="Foto Wajah Referensi", use_container_width=True)
+
+    # Kategori produk
+    product_category = st.selectbox(
+        "Kategori Produk",
+        ["Baju/Pakaian", "Jilbab", "Sepatu", "Makanan", "Aksesori/Lainnya"]
+    )
+    
+    product_name = st.text_input("Nama Produk Spesifik", placeholder="Contoh: WOMEN TOP RUFFLE RED BLOUSE")
+
+    # Latar & Vibe dengan rekomendasi + input manual
+    subcol1, subcol2 = st.columns(2)
+    
+    with subcol1:
+        bg_choice = st.selectbox(
+            "Rekomendasi Latar",
+            ["Studio Minimalis Putih", "Kamar Estetik", "Kafe Minimalis", "Outdoor Natural", "Input Manual"]
+        )
+        bg = st.text_input("Latar Kustom (jika dipilih)") if bg_choice == "Input Manual" else bg_choice
+
+    with subcol2:
+        vibe_choice = st.selectbox(
+            "Rekomendasi Suasana (Vibe)",
+            ["Elegan & Mewah", "Cinematic & Misterius", "Edgy & Modern", "Fun & Playful", "Input Manual"]
+        )
+        vibe = st.text_input("Suasana Kustom (jika dipilih)") if vibe_choice == "Input Manual" else vibe_choice
+
+    generate_btn = st.button("Generate 5 Pose Adaptif", type="primary")
+
+with col_result:
+    st.header("2. Hasil Output Prompt")
+    
+    if generate_btn:
+        if not uploaded_file or not product_name:
+            st.error("Mohon unggah foto wajah dan isi nama produk terlebih dahulu.")
+        else:
+            with st.spinner("Gemini sedang menganalisis wajah dan merancang pose adaptif..."):
+                try:
+                    # Menggunakan model multimodal gemini-1.5-flash
+                    model = GenerativeModel("gemini-1.5-flash")
+                    
+                    # Prompt sistem yang diperketat
+                    prompt_system = f"""
+                    Anda adalah AI pakar pengarah gaya (stylist) dan sutradara visual untuk konten afiliasi e-commerce.
+                    Tugas Anda adalah menganalisis foto wajah yang dilampirkan dan membuat 5 pilihan pose yang sangat adaptif untuk produk: '{product_name}'.
+                    
+                    Kategori produk: {product_category}.
+                    Latar: {bg}.
+                    Suasana/Vibe: {vibe}.
+                    
+                    ATURAN ADAPTASI PRODUK:
+                    - Baju: Pose wajib menonjolkan detail kain, jatuhnya pakaian, atau siluet.
+                    - Sepatu: Sudut kamera (camera angle) wajib fokus ke bawah/kaki untuk menonjolkan sepatu.
+                    - Jilbab: Fokus pada framing wajah, drape/lilitan jilbab, dan kerapian.
+                    - Makanan: Interaksi karakter harus menunjukkan tekstur, penyajian, atau kelezatan produk.
+                    
+                    Untuk setiap pose, HANYA HASILKAN format teks berikut tanpa tambahan penjelasan lain:
+                    ## [Nama Pose]
+                    PROMPT IMAGE: [Deskripsi detail untuk Midjourney/Flux. Wajib sebutkan subjek merujuk pada foto wajah, pakaian yang dipakai, latar {bg}, suasana {vibe}, dan fokus pose].
+                    PROMPT VIDEO: [Deskripsi aksi durasi pendek untuk Meta AI/Runway. Wajib deskripsikan gerakan kamera dan aksi karakter yang menonjolkan produk].
+                    """
+                    
+                    # Mengirim gambar dan prompt ke Gemini
+                    response = model.generate_content([prompt_system, image])
+                    raw_output = response.text
+                    
+                    # Menampilkan hasil mentah dari Gemini yang sudah terstruktur
+                    st.markdown(raw_output)
+                    
+                    # Tombol salin teks
+                    st.download_button(
+                        label="Unduh Semua Prompt (.txt)",
+                        data=raw_output,
+                        file_name=f"prompt_afiliasi_{product_category}.txt",
+                        mime="text/plain"
+                    )
+                    
+                except Exception as e:
+                    st.error(f"Terjadi kesalahan saat menghubungi Gemini: {e}")
